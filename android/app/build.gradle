@@ -1,14 +1,30 @@
 apply plugin: 'com.android.application'
 
+def keystorePath = System.getenv('KEYSTORE_PATH')
+def keystorePassword = System.getenv('KEYSTORE_PASSWORD')
+def keyAlias = System.getenv('KEY_ALIAS')
+def keyPassword = System.getenv('KEY_PASSWORD')
+def hasSigningEnv = keystorePath && keystorePassword && keyAlias && keyPassword
+
 android {
     namespace "ru.silin.planttracker"
     compileSdk rootProject.ext.compileSdkVersion
+    signingConfigs {
+        release {
+            if (hasSigningEnv) {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias keyAlias
+                keyPassword keyPassword
+            }
+        }
+    }
     defaultConfig {
         applicationId "ru.silin.planttracker"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
-        versionName "1.0"
+        versionName "1.0.0"
         multiDexEnabled true
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -21,6 +37,9 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasSigningEnv) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

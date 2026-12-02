@@ -15,6 +15,11 @@ Thumbs.db
 *.apk
 *.aab
 
+# Release signing secrets — never commit these
+*.keystore
+*.jks
+android/keystore.properties
+
 # The android/ directory is intentionally committed.
 # Its own .gitignore already excludes build output, Gradle caches,
 # local.properties and generated web assets.
