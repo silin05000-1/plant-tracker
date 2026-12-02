@@ -2,9 +2,9 @@ apply plugin: 'com.android.application'
 
 def keystorePath = System.getenv('KEYSTORE_PATH') ?: 'release.keystore'
 def keystorePassword = System.getenv('KEYSTORE_PASSWORD')
-def keyAlias = System.getenv('KEY_ALIAS')
-def keyPassword = System.getenv('KEY_PASSWORD')
-def hasSigningEnv = keystorePassword && keyAlias && keyPassword
+def keyAliasValue = System.getenv('KEY_ALIAS')
+def keyPasswordValue = System.getenv('KEY_PASSWORD')
+def hasSigningEnv = keystorePassword && keyAliasValue && keyPasswordValue
 
 android {
     namespace "ru.silin.planttracker"
@@ -14,8 +14,8 @@ android {
             if (hasSigningEnv) {
                 storeFile file(keystorePath)
                 storePassword keystorePassword
-                keyAlias keyAlias
-                keyPassword keyPassword
+                keyAlias keyAliasValue
+                keyPassword keyPasswordValue
             }
         }
     }
@@ -37,9 +37,7 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            if (hasSigningEnv) {
-                signingConfig signingConfigs.release
-            }
+            signingConfig signingConfigs.release
         }
     }
 }
