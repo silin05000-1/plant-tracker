@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Трекер полива</string>
-    <string name="title_activity_main">Трекер полива</string>
+    <string name="app_name">Мой Сад: Трекер полива</string>
+    <string name="title_activity_main">Мой Сад: Трекер полива</string>
     <string name="package_name">ru.silin.planttracker</string>
     <string name="custom_url_scheme">ru.silin.planttracker</string>
 </resources>

@@ -14,6 +14,7 @@
   --shadow-strong: 0 12px 32px rgba(29, 42, 34, 0.14);
   --radius: 22px;
   --ad-height: 60px;
+  --native-ad-height: 70px;
 }
 
 * {
@@ -64,6 +65,24 @@ button {
   margin: 0 auto;
   padding: 0 16px calc(var(--ad-height) + 122px + env(safe-area-inset-bottom));
   min-height: 100vh;
+}
+
+/* The native Yandex banner is drawn by Android over the bottom of the WebView.
+   Reserve a little more than its 60 dp height and hide the browser placeholder. */
+body.native-ads .app {
+  padding-bottom: calc(var(--native-ad-height) + 122px + env(safe-area-inset-bottom));
+}
+
+body.native-ads .fab {
+  bottom: calc(var(--native-ad-height) + 16px + env(safe-area-inset-bottom));
+}
+
+body.native-ads .toast {
+  bottom: calc(var(--native-ad-height) + 88px + env(safe-area-inset-bottom));
+}
+
+body.native-ads #ad-banner-slot {
+  display: none;
 }
 
 /* Header */

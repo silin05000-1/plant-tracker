@@ -52,6 +52,7 @@
     adLaterBtn: document.getElementById('adLaterBtn'),
     adProgress: document.getElementById('adProgress'),
     adProgressBar: document.getElementById('adProgressBar'),
+    adHint: document.getElementById('adHint'),
 
     toast: document.getElementById('toast'),
   };
@@ -978,6 +979,13 @@
   /* Rewarded ad stub                                                    */
   /* ------------------------------------------------------------------ */
 
+  function hasYandexAdsBridge() {
+    return Boolean(
+      window.YandexAdsBridge &&
+        typeof window.YandexAdsBridge.showRewardedAd === 'function'
+    );
+  }
+
   function resetAdUi() {
     els.watchAdBtn.disabled = false;
     els.watchAdBtn.textContent = 'Смотреть рекламу';
@@ -992,6 +1000,9 @@
     if (adWatching) return;
 
     resetAdUi();
+    els.adHint.textContent = hasYandexAdsBridge()
+      ? 'Досмотрите ролик до конца, чтобы открыть слот'
+      : 'Демо-режим: ролик длится 2 секунды';
     els.adSlotInfo.textContent = `Занято ${state.plants.length} из ${getLimit()}`;
     els.adModal.hidden = false;
     updateScrollLock();
@@ -1007,9 +1018,58 @@
     updateScrollLock();
   }
 
+  function grantAdSlot() {
+    if (!adWatching) return;
+
+    window.clearInterval(adIntervalId);
+    adIntervalId = null;
+    adWatching = false;
+
+    state.extraSlots = Math.max(0, Number(state.extraSlots) || 0) + 1;
+    persist();
+
+    resetAdUi();
+    els.adModal.hidden = true;
+    updateScrollLock();
+    render();
+    showToast('Слот открыт — можно добавить растение');
+
+    window.setTimeout(() => openForm(null), 350);
+  }
+
+  function failAd(message) {
+    if (!adWatching) return;
+
+    window.clearInterval(adIntervalId);
+    adIntervalId = null;
+    adWatching = false;
+
+    resetAdUi();
+    els.watchAdBtn.textContent = 'Попробовать ещё раз';
+    showToast(message || 'Реклама недоступна. Попробуйте позже.');
+  }
+
   function watchAdForSlot() {
     if (adWatching || els.adModal.hidden) return;
 
+    // Native Android bridge: the reward is granted only by the SDK callback.
+    if (hasYandexAdsBridge()) {
+      adWatching = true;
+      els.watchAdBtn.disabled = true;
+      els.adLaterBtn.disabled = true;
+      els.watchAdBtn.textContent = 'Загружаем рекламу…';
+      els.adProgress.hidden = true;
+
+      try {
+        window.YandexAdsBridge.showRewardedAd();
+      } catch (error) {
+        console.error('Не удалось показать рекламу:', error);
+        failAd('Реклама недоступна. Попробуйте позже.');
+      }
+      return;
+    }
+
+    // Browser fallback for debugging without the native app.
     adWatching = true;
     els.watchAdBtn.disabled = true;
     els.adLaterBtn.disabled = true;
@@ -1036,30 +1096,24 @@
       els.watchAdBtn.textContent = `Реклама идёт… ${remaining}`;
 
       if (elapsed >= AD_DURATION_MS) {
-        finishAd();
+        grantAdSlot();
       }
     }, 150);
-
-    function finishAd() {
-      window.clearInterval(adIntervalId);
-      adIntervalId = null;
-      adWatching = false;
-
-      state.extraSlots = Math.max(0, Number(state.extraSlots) || 0) + 1;
-      persist();
-
-      resetAdUi();
-      els.adModal.hidden = true;
-      updateScrollLock();
-      render();
-      showToast('Слот открыт — можно добавить растение');
-
-      window.setTimeout(() => openForm(null), 350);
-    }
   }
 
-  // Публичная функция для кнопки из HTML: watchAdForSlot()
+  // Public entry point for the button in index.html.
   window.watchAdForSlot = watchAdForSlot;
+
+  // Native Yandex SDK callbacks. They are global because the bridge calls them.
+  window.onYandexRewardedSuccess = function onYandexRewardedSuccess() {
+    if (!adWatching) return;
+    grantAdSlot();
+  };
+
+  window.onYandexRewardedFailed = function onYandexRewardedFailed(reason) {
+    console.warn('Yandex rewarded ad failed:', reason);
+    failAd('Реклама не загрузилась. Попробуйте ещё раз.');
+  };
 
   /* ------------------------------------------------------------------ */
   /* UI helpers                                                          */
@@ -1138,6 +1192,8 @@
   /* ------------------------------------------------------------------ */
   /* Init                                                                */
   /* ------------------------------------------------------------------ */
+
+  document.body.classList.toggle('native-ads', hasYandexAdsBridge());
 
   loadState();
   bindEvents();
