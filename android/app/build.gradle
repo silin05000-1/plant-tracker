@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
-def keystorePath = System.getenv('KEYSTORE_PATH')
+def keystorePath = System.getenv('KEYSTORE_PATH') ?: 'release.keystore'
 def keystorePassword = System.getenv('KEYSTORE_PASSWORD')
 def keyAlias = System.getenv('KEY_ALIAS')
 def keyPassword = System.getenv('KEY_PASSWORD')
-def hasSigningEnv = keystorePath && keystorePassword && keyAlias && keyPassword
+def hasSigningEnv = keystorePassword && keyAlias && keyPassword
 
 android {
     namespace "ru.silin.planttracker"
