@@ -3,11 +3,12 @@ package ru.silin.planttracker;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.util.Log;
-import android.view.Gravity;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -53,6 +54,7 @@ public class MainActivity extends BridgeActivity {
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
             webView.addJavascriptInterface(new YandexAdsBridge(), "YandexAdsBridge");
+            setupBannerLayout(webView);
         }
 
         MobileAds.initialize(
@@ -62,14 +64,18 @@ public class MainActivity extends BridgeActivity {
                     public void onInitializationCompleted() {
                         runOnUiThread(
                                 () -> {
-                                    setupBanner();
+                                    loadBanner();
                                     ensureRewardedLoaded();
                                 });
                     }
                 });
     }
 
-    private void setupBanner() {
+    /**
+     * Rebuilds the Capacitor content view as a vertical stack: WebView fills the available
+     * space and the banner sits underneath it, so the ad can never cover the page.
+     */
+    private void setupBannerLayout(WebView webView) {
         if (bannerAdView != null || isFinishing()) {
             return;
         }
@@ -82,6 +88,7 @@ public class MainActivity extends BridgeActivity {
         FrameLayout bannerContainer = new FrameLayout(this);
         bannerContainer.setBackgroundColor(Color.WHITE);
         bannerContainer.setElevation(dp(8));
+        bannerContainer.setMinimumHeight(dp(50));
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 bannerContainer,
@@ -128,14 +135,41 @@ public class MainActivity extends BridgeActivity {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        FrameLayout.LayoutParams containerParams =
+        ViewParent webViewParent = webView.getParent();
+        if (webViewParent instanceof ViewGroup) {
+            ViewGroup parentGroup = (ViewGroup) webViewParent;
+            parentGroup.removeView(webView);
+            if (parentGroup != content) {
+                content.removeView(parentGroup);
+            }
+        }
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.WHITE);
+        root.addView(
+                webView,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        0,
+                        1f));
+        root.addView(
+                bannerContainer,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(
+                root,
                 new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        Gravity.BOTTOM);
-        content.addView(bannerContainer, containerParams);
+                        ViewGroup.LayoutParams.MATCH_PARENT));
         ViewCompat.requestApplyInsets(bannerContainer);
+    }
 
+    private void loadBanner() {
+        if (bannerAdView == null) {
+            return;
+        }
         bannerAdView.loadAd(new AdRequest.Builder().build());
     }
 
