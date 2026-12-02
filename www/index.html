@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F5F7F5">
+  <meta name="description" content="Трекер полива комнатных растений: расписание, история поливов и напоминания.">
+  <title>Трекер полива растений</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%BF%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">🌿</div>
+        <div>
+          <p class="eyebrow">Мой сад</p>
+          <h1>Трекер полива</h1>
+        </div>
+      </div>
+      <div class="slot-badge" id="slotCounter" aria-live="polite" title="Занятые слоты растений">0 / 4</div>
+    </header>
+
+    <main>
+      <section class="due-summary" id="dueSummary" hidden>
+        <div class="due-icon" aria-hidden="true">💧</div>
+        <div>
+          <strong id="dueSummaryTitle">Пора полить</strong>
+          <p id="dueSummaryText">Отметьте полив, чтобы сбросить таймер.</p>
+        </div>
+      </section>
+
+      <section class="list-section" aria-labelledby="listTitle">
+        <div class="section-head">
+          <h2 id="listTitle">Мои растения</h2>
+          <span class="plant-count" id="plantCountLabel">0 растений</span>
+        </div>
+
+        <div class="plant-list" id="plantList"></div>
+
+        <div class="empty-state" id="emptyState" hidden>
+          <div class="empty-emoji" aria-hidden="true">🌱</div>
+          <h3>Пока пусто</h3>
+          <p>Добавьте первое растение, и мы подскажем, когда его поливать.</p>
+          <button class="btn btn-primary empty-add" type="button" id="emptyAddBtn">Добавить растение</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <button class="fab" type="button" id="addPlantBtn" aria-label="Добавить растение">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <span>Добавить</span>
+  </button>
+
+  <!-- Зарезервировано под рекламный баннер (60px) -->
+  <div id="ad-banner-slot"></div>
+
+  <!-- Модальное окно создания / редактирования растения -->
+  <div class="modal" id="plantModal" hidden>
+    <div class="modal-backdrop" data-close-form></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="formTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="formTitle">Новое растение</h2>
+        <button class="icon-btn" type="button" data-close-form aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <form id="plantForm" novalidate>
+        <div class="photo-field">
+          <div class="photo-preview" id="photoPreview" aria-hidden="true">🌿</div>
+          <div class="photo-actions">
+            <label class="btn btn-ghost btn-small" for="photoInput">Загрузить фото</label>
+            <input id="photoInput" type="file" accept="image/*" hidden>
+            <button class="link-btn" type="button" id="removePhotoBtn" hidden>Удалить фото</button>
+            <p class="hint">Сжимаем до 400 px по ширине</p>
+          </div>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Название</span>
+          <input id="plantName" type="text" maxlength="40" placeholder="Например, Монстера" autocomplete="off" required>
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label">Полив, дней</span>
+            <input id="waterInterval" type="number" min="1" max="365" step="1" value="7" inputmode="numeric" required>
+          </label>
+          <label class="field">
+            <span class="field-label">Подкормка, дней</span>
+            <input id="fertInterval" type="number" min="1" max="365" step="1" inputmode="numeric" placeholder="Не нужно">
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Заметка</span>
+          <textarea id="plantNote" rows="3" maxlength="240" placeholder="Грунт, освещение, особенности ухода…"></textarea>
+        </label>
+
+        <div class="form-error" id="formError" role="alert" hidden></div>
+
+        <section class="history-block" id="historyBlock" hidden>
+          <h3>История поливов</h3>
+          <ul id="historyList"></ul>
+        </section>
+
+        <button class="btn btn-primary btn-block" type="submit" id="savePlantBtn">Сохранить</button>
+        <button class="btn btn-danger-ghost btn-block" type="button" id="deletePlantBtn" hidden>Удалить растение</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальное окно дополнительного слота за рекламу -->
+  <div class="modal modal-center" id="adModal" hidden>
+    <div class="modal-backdrop" data-close-ad></div>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="adTitle">
+      <div class="ad-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor"/></svg>
+      </div>
+      <h2 id="adTitle">Открыть дополнительный слот за просмотр рекламы</h2>
+      <p class="ad-text">Бесплатно можно добавить до 4 растений. Посмотрите короткую рекламу, чтобы открыть ещё один слот.</p>
+      <p class="ad-slot-info" id="adSlotInfo">4 из 4 слотов занято</p>
+
+      <div class="ad-progress" id="adProgress" hidden aria-hidden="true"><span id="adProgressBar"></span></div>
+
+      <button class="btn btn-primary btn-block" type="button" id="watchAdBtn" onclick="watchAdForSlot()">Смотреть рекламу</button>
+      <button class="btn btn-ghost btn-block" type="button" id="adLaterBtn" data-close-ad>Позже</button>
+      <p class="hint">Демо-режим: ролик длится 2 секунды</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

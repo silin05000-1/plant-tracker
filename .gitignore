@@ -1,0 +1,20 @@
+# Node.js dependencies
+node_modules/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Build artifacts
+*.apk
+*.aab
+
+# The android/ directory is intentionally committed.
+# Its own .gitignore already excludes build output, Gradle caches,
+# local.properties and generated web assets.
