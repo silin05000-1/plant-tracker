@@ -262,7 +262,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onDestroy() {
+    public void onDestroy() {
         if (bannerAdView != null) {
             bannerAdView.destroy();
             bannerAdView = null;
