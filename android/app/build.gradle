@@ -40,6 +40,10 @@ android {
             signingConfig signingConfigs.release
         }
     }
+    lint {
+        // Keep the originally requested Yandex Mobile Ads 7.8.0 and don't fail release on this single version check.
+        disable 'MobileAdsSdkOutdatedVersion'
+    }
 }
 
 repositories {
