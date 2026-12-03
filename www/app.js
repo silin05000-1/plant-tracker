@@ -14,6 +14,10 @@
 
   let editingId = null;
   let pendingPhoto = null;
+  let pendingPhotoCreated = false;
+  let detailPlantId = null;
+  let pendingGrowthPhotoBlob = null;
+  let pendingGrowthPhotoUrl = null;
   let toastTimer = null;
   let adWatching = false;
   let adIntervalId = null;
@@ -31,6 +35,33 @@
     dueSummaryText: document.getElementById('dueSummaryText'),
 
     plantModal: document.getElementById('plantModal'),
+    plantDetailModal: document.getElementById('plantDetailModal'),
+    plantDetailTitle: document.getElementById('plantDetailTitle'),
+    plantDetailStatus: document.getElementById('plantDetailStatus'),
+    plantDetailInfo: document.getElementById('plantDetailInfo'),
+    plantDetailPhoto: document.getElementById('plantDetailPhoto'),
+    plantDetailGrowthList: document.getElementById('plantDetailGrowthList'),
+    plantDetailGrowthEmpty: document.getElementById('plantDetailGrowthEmpty'),
+    growthAddBtn: document.getElementById('growthAddBtn'),
+    growthCompareBtn: document.getElementById('growthCompareBtn'),
+    plantDetailEditBtn: document.getElementById('plantDetailEditBtn'),
+    plantDetailWaterBtn: document.getElementById('plantDetailWaterBtn'),
+    plantDetailDeleteBtn: document.getElementById('plantDetailDeleteBtn'),
+    plantDetailCover: document.getElementById('plantDetailCover'),
+    growthPhotoModal: document.getElementById('growthPhotoModal'),
+    growthPhotoInput: document.getElementById('growthPhotoInput'),
+    growthCaption: document.getElementById('growthCaption'),
+    growthPhotoPreview: document.getElementById('growthPhotoPreview'),
+    growthPhotoError: document.getElementById('growthPhotoError'),
+    saveGrowthPhotoBtn: document.getElementById('saveGrowthPhotoBtn'),
+    compareModal: document.getElementById('compareModal'),
+    compareDays: document.getElementById('compareDays'),
+    compareBeforeImage: document.getElementById('compareBeforeImage'),
+    compareAfterImage: document.getElementById('compareAfterImage'),
+    compareBeforeDate: document.getElementById('compareBeforeDate'),
+    compareAfterDate: document.getElementById('compareAfterDate'),
+    compareBeforeCaption: document.getElementById('compareBeforeCaption'),
+    compareAfterCaption: document.getElementById('compareAfterCaption'),
     formTitle: document.getElementById('formTitle'),
     plantForm: document.getElementById('plantForm'),
     plantName: document.getElementById('plantName'),
@@ -136,6 +167,50 @@
     if (diff === 1) return 'вчера';
     if (diff > 1) return `${diff} ${daysWord(diff)} назад`;
     return 'позже';
+  }
+
+  function parseAnyDate(value) {
+    if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+    if (typeof value !== 'string') return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  function toGrowthISO(value) {
+    const date = parseAnyDate(value);
+    if (!date) return new Date().toISOString();
+    // Existing YYYY-MM-DD values are interpreted at local noon to avoid timezone shifts.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const local = parseISODate(value);
+      if (local) {
+        local.setHours(12, 0, 0, 0);
+        return local.toISOString();
+      }
+    }
+    return date.toISOString();
+  }
+
+  function formatGrowthDate(value) {
+    const date = parseAnyDate(value);
+    if (!date) return String(value || '');
+    try {
+      return new Intl.DateTimeFormat('ru-RU', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(date);
+    } catch (error) {
+      return date.toISOString().slice(0, 10);
+    }
+  }
+
+  function daysBetweenDates(fromValue, toValue) {
+    const from = parseAnyDate(fromValue);
+    const to = parseAnyDate(toValue);
+    if (!from || !to) return 0;
+    const fromUTC = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
+    const toUTC = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
+    return Math.round((toUTC - fromUTC) / DAY_MS);
   }
 
   /* ------------------------------------------------------------------ */
@@ -396,7 +471,33 @@
     return `plant-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   }
 
-  function normalizePlant(raw) {
+  function normalizeGrowthEntry(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const photoId = typeof raw.photoId === 'string' && raw.photoId ? raw.photoId : null;
+    if (!photoId) return null;
+
+    return {
+      id: typeof raw.id === 'string' && raw.id ? raw.id : makeId(),
+      photoId,
+      date: toGrowthISO(raw.date || raw.createdAt || new Date().toISOString()),
+      caption: String(raw.caption || '').slice(0, 80),
+    };
+  }
+
+  function sortGrowthLog(log) {
+    return [...log].sort((a, b) => {
+      const dateA = parseAnyDate(a.date)?.getTime() || 0;
+      const dateB = parseAnyDate(b.date)?.getTime() || 0;
+      if (dateA !== dateB) return dateA - dateB;
+      return String(a.id || '').localeCompare(String(b.id || ''), 'ru');
+    });
+  }
+
+  function isLegacyImageData(value) {
+    return typeof value === 'string' && /^data:image\//i.test(value);
+  }
+
+  async function normalizePlantAsync(raw) {
     if (!raw || typeof raw !== 'object') return null;
 
     const name = String(raw.name || '').trim().slice(0, 40);
@@ -425,13 +526,62 @@
     }
     history = history.slice(0, MAX_HISTORY);
 
+    let growthLog = Array.isArray(raw.growthLog)
+      ? raw.growthLog.map(normalizeGrowthEntry).filter(Boolean)
+      : [];
+
+    const rawPhotoId = typeof raw.photoId === 'string' && raw.photoId ? raw.photoId : null;
+    const rawCoverPhotoId = typeof raw.coverPhotoId === 'string' && raw.coverPhotoId ? raw.coverPhotoId : null;
+    const rawLegacyPhoto = isLegacyImageData(raw.image)
+      ? raw.image
+      : isLegacyImageData(raw.photo)
+        ? raw.photo
+        : null;
+
+    let photoId = rawPhotoId || rawCoverPhotoId || null;
+    let coverPhotoId = rawCoverPhotoId || rawPhotoId || null;
+
+    // Soft migration: old base64 `image` / `photo` becomes first diary photo in IndexedDB.
+    if (rawLegacyPhoto && window.PlantMedia) {
+      const migratedPhotoId = makeId();
+      const migrationDate = toGrowthISO(
+        raw.createdAt || (isValidISODate(lastWatered) ? lastWatered : new Date().toISOString())
+      );
+
+      try {
+        await window.PlantMedia.saveDataUrl(migratedPhotoId, rawLegacyPhoto, migrationDate);
+        growthLog = sortGrowthLog([
+          {
+            id: makeId(),
+            photoId: migratedPhotoId,
+            date: migrationDate,
+            caption: 'Первое фото',
+          },
+          ...growthLog,
+        ]);
+        photoId = migratedPhotoId;
+        coverPhotoId = migratedPhotoId;
+      } catch (error) {
+        console.warn('Не удалось мигрировать старое фото в IndexedDB:', error);
+      }
+    }
+
+    growthLog = sortGrowthLog(growthLog);
+    const growthPhotoIds = new Set(growthLog.map((item) => item.photoId));
+
+    if (growthPhotoIds.size && (!coverPhotoId || !growthPhotoIds.has(coverPhotoId))) {
+      coverPhotoId = growthLog[growthLog.length - 1].photoId;
+    }
+    if (!coverPhotoId && photoId) coverPhotoId = photoId;
+    photoId = coverPhotoId;
+
     return {
       id: typeof raw.id === 'string' && raw.id ? raw.id : makeId(),
       name,
-      photo:
-        typeof raw.photo === 'string' && raw.photo.startsWith('data:image/')
-          ? raw.photo
-          : null,
+      // Media bytes are never stored in localStorage. `photo` / `image` are intentionally dropped.
+      photoId,
+      coverPhotoId,
+      growthLog,
       waterInterval,
       fertInterval: fertInterval || null,
       lastWatered,
@@ -444,11 +594,27 @@
 
   function persist() {
     try {
+      // Strip any accidental media fields before writing localStorage.
+      const plants = state.plants.map((plant) => ({
+        id: plant.id,
+        name: plant.name,
+        photoId: plant.coverPhotoId || plant.photoId || null,
+        coverPhotoId: plant.coverPhotoId || plant.photoId || null,
+        growthLog: sortGrowthLog(plant.growthLog || []),
+        waterInterval: plant.waterInterval,
+        fertInterval: plant.fertInterval || null,
+        lastWatered: plant.lastWatered,
+        lastFertilized: plant.lastFertilized,
+        note: plant.note || '',
+        history: plant.history || [],
+        createdAt: plant.createdAt || new Date().toISOString(),
+      }));
+
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
-          version: 1,
-          plants: state.plants,
+          version: 2,
+          plants,
           extraSlots: state.extraSlots,
         })
       );
@@ -467,7 +633,9 @@
       {
         id: makeId(),
         name: 'Монстера',
-        photo: null,
+        photoId: null,
+        coverPhotoId: null,
+        growthLog: [],
         waterInterval: 7,
         fertInterval: 30,
         lastWatered: watered,
@@ -482,7 +650,7 @@
     persist();
   }
 
-  function loadState() {
+  async function loadState() {
     let raw = null;
 
     try {
@@ -498,12 +666,13 @@
 
     try {
       const data = JSON.parse(raw);
-      const plants = Array.isArray(data.plants)
-        ? data.plants.map(normalizePlant).filter(Boolean)
-        : [];
-
-      state.plants = plants;
+      const rawPlants = Array.isArray(data.plants) ? data.plants : [];
+      const plants = await Promise.all(rawPlants.map(normalizePlantAsync));
+      state.plants = plants.filter(Boolean);
       state.extraSlots = clampInt(data.extraSlots, 0, 100, 0);
+
+      // Rewrite after migration so no base64 remains in localStorage.
+      persist();
     } catch (error) {
       console.warn('Повреждённые данные, создаём демо-растение:', error);
       state.plants = [];
@@ -525,9 +694,44 @@
       .replace(/'/g, '&#39;');
   }
 
+  function getCoverPhotoId(plant) {
+    if (plant.coverPhotoId) return plant.coverPhotoId;
+    if (plant.photoId) return plant.photoId;
+    const log = sortGrowthLog(plant.growthLog || []);
+    return log.length ? log[log.length - 1].photoId : null;
+  }
+
+  async function setImageFromPhoto(image, photoId, alt = '') {
+    if (!image || !photoId || !window.PlantMedia) return false;
+    try {
+      const url = await window.PlantMedia.getObjectUrl(photoId);
+      if (!url) return false;
+      // Avoid overwriting a newer photo if async image loading races.
+      if (image.dataset.photoId && image.dataset.photoId !== photoId) return false;
+      image.src = url;
+      image.alt = alt;
+      return true;
+    } catch (error) {
+      console.warn('Не удалось загрузить фото:', error);
+      return false;
+    }
+  }
+
+  async function hydratePhotos(root) {
+    if (!root) return;
+    const images = [...root.querySelectorAll('img[data-photo-id]')];
+    await Promise.all(images.map(async (image) => {
+      const photoId = image.dataset.photoId;
+      if (!photoId) return;
+      await setImageFromPhoto(image, photoId, image.dataset.alt || '');
+    }));
+  }
+
   function createCard(plant) {
     const status = getWaterStatus(plant);
     const feed = getFeedInfo(plant);
+    const coverPhotoId = getCoverPhotoId(plant);
+    const growthCount = (plant.growthLog || []).length;
 
     const card = document.createElement('article');
     card.className = `plant-card${
@@ -539,8 +743,8 @@
     }`;
     card.dataset.id = plant.id;
 
-    const photoMarkup = plant.photo
-      ? `<img src="${escapeHtml(plant.photo)}" alt="" loading="lazy">`
+    const photoMarkup = coverPhotoId
+      ? `<img data-photo-id="${escapeHtml(coverPhotoId)}" data-alt="${escapeHtml(plant.name)}" alt="" loading="lazy">`
       : '🌿';
 
     const feedMarkup = feed
@@ -555,10 +759,18 @@
 
     card.innerHTML = `
       <div class="card-head">
-        <div class="plant-photo" aria-hidden="true">${photoMarkup}</div>
+        <button class="plant-photo plant-photo-btn" type="button" data-action="detail" data-id="${escapeHtml(
+          plant.id
+        )}" aria-label="Открыть карточку и дневник роста: ${escapeHtml(plant.name)}">
+          ${photoMarkup}
+        </button>
         <div class="card-info">
           <div class="name-row">
-            <h3 class="plant-name">${escapeHtml(plant.name)}</h3>
+            <h3 class="plant-name">
+              <button class="plant-name-btn" type="button" data-action="detail" data-id="${escapeHtml(
+                plant.id
+              )}">${escapeHtml(plant.name)}</button>
+            </h3>
             <button class="icon-btn" type="button" data-action="edit" data-id="${escapeHtml(
               plant.id
             )}" aria-label="Редактировать: ${escapeHtml(plant.name)}">
@@ -570,6 +782,7 @@
             plant.waterInterval
           )}</p>
           ${feedMarkup}
+          ${growthCount ? `<p class="card-meta">📷 Дневник роста: ${growthCount} ${plural(growthCount, 'фото', 'фото', 'фото')}</p>` : ''}
         </div>
       </div>
       ${noteMarkup}
@@ -589,12 +802,13 @@
     return card;
   }
 
-  function render() {
+  async function render() {
     const sorted = [...state.plants].sort(comparePlants);
     const fragment = document.createDocumentFragment();
 
     sorted.forEach((plant) => fragment.appendChild(createCard(plant)));
     els.plantList.replaceChildren(fragment);
+    await hydratePhotos(els.plantList);
 
     const total = state.plants.length;
     const limit = getLimit();
@@ -631,17 +845,18 @@
   /* Plant form                                                          */
   /* ------------------------------------------------------------------ */
 
-  function updatePhotoPreview() {
+  async function updatePhotoPreview() {
     els.photoPreview.classList.remove('has-photo', 'is-loading');
     els.photoPreview.replaceChildren();
 
     if (pendingPhoto) {
       const image = document.createElement('img');
-      image.src = pendingPhoto;
+      image.dataset.photoId = pendingPhoto;
       image.alt = '';
       els.photoPreview.appendChild(image);
       els.photoPreview.classList.add('has-photo');
       els.removePhotoBtn.hidden = false;
+      await setImageFromPhoto(image, pendingPhoto, 'Фото растения');
     } else {
       els.photoPreview.textContent = '🌿';
       els.removePhotoBtn.hidden = true;
@@ -675,7 +890,7 @@
     });
   }
 
-  function openForm(plantId) {
+  async function openForm(plantId) {
     editingId = plantId || null;
     const plant = editingId
       ? state.plants.find((item) => item.id === editingId)
@@ -691,6 +906,8 @@
     els.waterInterval.classList.remove('invalid');
     els.fertInterval.classList.remove('invalid');
 
+    pendingPhotoCreated = false;
+
     if (plant) {
       els.formTitle.textContent = 'Редактировать растение';
       els.savePlantBtn.textContent = 'Сохранить изменения';
@@ -701,7 +918,7 @@
       els.fertInterval.value = plant.fertInterval || '';
       els.plantNote.value = plant.note || '';
 
-      pendingPhoto = plant.photo || null;
+      pendingPhoto = getCoverPhotoId(plant);
       renderHistory(plant);
     } else {
       els.formTitle.textContent = 'Новое растение';
@@ -715,7 +932,7 @@
     }
 
     els.photoInput.value = '';
-    updatePhotoPreview();
+    await updatePhotoPreview();
 
     els.plantModal.hidden = false;
     updateScrollLock();
@@ -725,10 +942,22 @@
     }, 60);
   }
 
-  function closeForm() {
+  async function closeForm() {
     els.plantModal.hidden = true;
     editingId = null;
+
+    const pending = pendingPhoto;
+    const created = pendingPhotoCreated;
     pendingPhoto = null;
+    pendingPhotoCreated = false;
+
+    if (created && pending && window.PlantMedia) {
+      try {
+        await window.PlantMedia.deletePhoto(pending);
+      } catch (error) {
+        console.warn('Не удалось удалить несохранённое фото:', error);
+      }
+    }
     updateScrollLock();
   }
 
@@ -741,7 +970,21 @@
     }
   }
 
-  function savePlant(event) {
+  function addGrowthEntryForPhoto(plant, photoId) {
+    if (!photoId) return;
+    if (!Array.isArray(plant.growthLog)) plant.growthLog = [];
+    if (plant.growthLog.some((item) => item.photoId === photoId)) return;
+
+    plant.growthLog.push({
+      id: makeId(),
+      photoId,
+      date: new Date().toISOString(),
+      caption: '',
+    });
+    plant.growthLog = sortGrowthLog(plant.growthLog);
+  }
+
+  async function savePlant(event) {
     event.preventDefault();
 
     const isEditing = Boolean(editingId);
@@ -784,6 +1027,7 @@
     }
 
     const today = todayISO();
+    const selectedPhotoId = pendingPhoto || null;
 
     if (isEditing) {
       const plant = state.plants.find((item) => item.id === editingId);
@@ -793,10 +1037,13 @@
       }
 
       plant.name = name;
-      plant.photo = pendingPhoto;
       plant.waterInterval = waterValue;
       plant.fertInterval = fertValue;
       plant.note = note;
+
+      if (selectedPhotoId) addGrowthEntryForPhoto(plant, selectedPhotoId);
+      plant.photoId = selectedPhotoId;
+      plant.coverPhotoId = selectedPhotoId;
 
       if (fertValue) {
         if (!plant.lastFertilized) plant.lastFertilized = today;
@@ -805,7 +1052,8 @@
       }
 
       persist();
-      render();
+      pendingPhotoCreated = false;
+      await render();
       closeForm();
       showToast('Изменения сохранены');
       void schedulePlantNotification(plant);
@@ -815,7 +1063,9 @@
     const newPlant = {
       id: makeId(),
       name,
-      photo: pendingPhoto,
+      photoId: selectedPhotoId,
+      coverPhotoId: selectedPhotoId,
+      growthLog: [],
       waterInterval: waterValue,
       fertInterval: fertValue,
       lastWatered: today,
@@ -825,31 +1075,62 @@
       createdAt: new Date().toISOString(),
     };
 
+    if (selectedPhotoId) addGrowthEntryForPhoto(newPlant, selectedPhotoId);
+
     state.plants.unshift(newPlant);
 
     persist();
-    render();
+    pendingPhotoCreated = false;
+    await render();
     closeForm();
     showToast(`«${name}» добавлено`);
     void schedulePlantNotification(newPlant);
   }
 
-  function deletePlant() {
-    if (!editingId) return;
+  function getPlantPhotoIds(plant) {
+    const ids = new Set();
+    if (plant.photoId) ids.add(plant.photoId);
+    if (plant.coverPhotoId) ids.add(plant.coverPhotoId);
+    for (const item of plant.growthLog || []) {
+      if (item.photoId) ids.add(item.photoId);
+    }
+    return [...ids];
+  }
 
-    const plant = state.plants.find((item) => item.id === editingId);
+  async function deletePlantMedia(photoIds, remainingPlants) {
+    if (!window.PlantMedia || !photoIds.length) return;
+    const referenced = new Set();
+    for (const plant of remainingPlants) {
+      for (const id of getPlantPhotoIds(plant)) referenced.add(id);
+    }
+    const orphaned = photoIds.filter((id) => !referenced.has(id));
+    try {
+      await window.PlantMedia.deletePhotos(orphaned);
+    } catch (error) {
+      console.warn('Не удалось удалить фото растения из IndexedDB:', error);
+    }
+  }
+
+  async function deletePlant() {
+    const plantId = editingId || detailPlantId;
+    if (!plantId) return;
+
+    const plant = state.plants.find((item) => item.id === plantId);
     if (!plant) return;
 
     const confirmed = window.confirm(
-      `Удалить «${plant.name}» и всю историю поливов?`
+      `Удалить «${plant.name}», дневник роста и все фотографии?`
     );
     if (!confirmed) return;
 
+    const photoIds = getPlantPhotoIds(plant);
     state.plants = state.plants.filter((item) => item.id !== plant.id);
     persist();
     closeForm();
-    render();
-    showToast('Растение удалено');
+    closePlantDetail();
+    await deletePlantMedia(photoIds, state.plants);
+    await render();
+    showToast('Растение и фото удалены');
     void cancelPlantNotification(plant);
   }
 
@@ -877,7 +1158,8 @@
     );
 
     persist();
-    render();
+    void render();
+    if (!els.plantDetailModal.hidden) void renderPlantDetail();
     showToast(`«${plant.name}» полит`);
     void schedulePlantNotification(plant);
   }
@@ -887,14 +1169,333 @@
       openAdModal();
       return;
     }
-    openForm(null);
+    void openForm(null);
   }
 
   /* ------------------------------------------------------------------ */
-  /* Photo compression                                                   */
+  /* Plant detail + growth diary                                         */
   /* ------------------------------------------------------------------ */
 
-  function compressImage(file, maxWidth = 400, quality = 0.8) {
+  function closePlantDetail() {
+    els.plantDetailModal.hidden = true;
+    detailPlantId = null;
+    updateScrollLock();
+  }
+
+  async function openPlantDetail(plantId) {
+    const plant = state.plants.find((item) => item.id === plantId);
+    if (!plant) return;
+    detailPlantId = plant.id;
+    els.plantDetailModal.hidden = false;
+    await renderPlantDetail();
+    updateScrollLock();
+  }
+
+  async function renderPlantDetail() {
+    const plant = state.plants.find((item) => item.id === detailPlantId);
+    if (!plant) {
+      closePlantDetail();
+      return;
+    }
+
+    const status = getWaterStatus(plant);
+    const sortedGrowth = sortGrowthLog(plant.growthLog || []);
+    const coverPhotoId = getCoverPhotoId(plant);
+
+    els.plantDetailTitle.textContent = `Карточка растения и дневник роста`;
+    els.plantDetailStatus.textContent = `${plant.name} · ${status.label}`;
+    els.plantDetailInfo.textContent =
+      `💧 Полив раз в ${plant.waterInterval} ${daysWord(plant.waterInterval)}` +
+      (plant.note ? ` · ${plant.note}` : '');
+
+    els.plantDetailPhoto.replaceChildren();
+    if (coverPhotoId) {
+      const image = document.createElement('img');
+      image.dataset.photoId = coverPhotoId;
+      image.dataset.alt = plant.name;
+      image.alt = plant.name;
+      els.plantDetailPhoto.appendChild(image);
+      await setImageFromPhoto(image, coverPhotoId, plant.name);
+    } else {
+      const emoji = document.createElement('span');
+      emoji.setAttribute('aria-hidden', 'true');
+      emoji.textContent = '🌿';
+      els.plantDetailPhoto.appendChild(emoji);
+    }
+
+    els.growthCompareBtn.hidden = sortedGrowth.length < 2;
+    els.plantDetailCover.textContent = coverPhotoId
+      ? 'Обложка задана. Можно выбрать другое фото кнопкой «Сделать обложкой».'
+      : 'Обложка пока не задана.';
+    renderGrowthLog(plant, sortedGrowth);
+  }
+
+  function renderGrowthLog(plant, sortedGrowth) {
+    const container = els.plantDetailGrowthList;
+    container.replaceChildren();
+
+    if (!sortedGrowth.length) {
+      els.plantDetailGrowthEmpty.hidden = false;
+      return;
+    }
+
+    els.plantDetailGrowthEmpty.hidden = true;
+
+    for (const entry of sortedGrowth) {
+      const card = document.createElement('article');
+      card.className = 'growth-card';
+      card.dataset.entryId = entry.id;
+
+      const image = document.createElement('img');
+      image.dataset.photoId = entry.photoId;
+      image.dataset.alt = `${plant.name}: ${formatGrowthDate(entry.date)}`;
+      image.alt = `${plant.name}: ${formatGrowthDate(entry.date)}`;
+      image.loading = 'lazy';
+
+      const meta = document.createElement('div');
+      meta.className = 'growth-meta';
+
+      const date = document.createElement('time');
+      date.dateTime = entry.date;
+      date.textContent = formatGrowthDate(entry.date);
+
+      const caption = document.createElement('p');
+      caption.className = 'growth-caption';
+      caption.textContent = entry.caption || 'Без подписи';
+
+      const actions = document.createElement('div');
+      actions.className = 'growth-actions';
+
+      const coverBtn = document.createElement('button');
+      coverBtn.type = 'button';
+      coverBtn.className = 'btn btn-ghost btn-small';
+      coverBtn.dataset.detailAction = 'set-cover';
+      coverBtn.dataset.photoId = entry.photoId;
+      coverBtn.textContent = 'Сделать обложкой';
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'btn btn-danger-ghost btn-small';
+      deleteBtn.dataset.detailAction = 'delete-growth';
+      deleteBtn.dataset.entryId = entry.id;
+      deleteBtn.textContent = 'Удалить';
+
+      actions.append(coverBtn, deleteBtn);
+      meta.append(date, caption, actions);
+      card.append(image, meta);
+      container.appendChild(card);
+    }
+
+    void hydratePhotos(container);
+  }
+
+  async function setCoverPhoto(photoId) {
+    const plant = state.plants.find((item) => item.id === detailPlantId);
+    if (!plant || !photoId) return;
+    plant.coverPhotoId = photoId;
+    plant.photoId = photoId;
+    persist();
+    await render();
+    await renderPlantDetail();
+    showToast('Обложка обновлена');
+  }
+
+  async function deleteGrowthPhoto(entryId) {
+    const plant = state.plants.find((item) => item.id === detailPlantId);
+    if (!plant) return;
+
+    const entry = (plant.growthLog || []).find((item) => item.id === entryId);
+    if (!entry) return;
+
+    const confirmed = window.confirm(`Удалить фото от ${formatGrowthDate(entry.date)} из дневника роста?`);
+    if (!confirmed) return;
+
+    const photoId = entry.photoId;
+    plant.growthLog = sortGrowthLog((plant.growthLog || []).filter((item) => item.id !== entryId));
+
+    if (plant.coverPhotoId === photoId || plant.photoId === photoId) {
+      const fallback = plant.growthLog.length ? plant.growthLog[plant.growthLog.length - 1].photoId : null;
+      plant.coverPhotoId = fallback;
+      plant.photoId = fallback;
+    }
+
+    const stillReferenced = isPhotoReferenced(photoId, state.plants);
+    persist();
+    if (!stillReferenced && window.PlantMedia) {
+      try {
+        await window.PlantMedia.deletePhoto(photoId);
+      } catch (error) {
+        console.warn('Не удалось удалить фото из IndexedDB:', error);
+      }
+    }
+
+    await render();
+    await renderPlantDetail();
+    showToast('Фото удалено из дневника');
+  }
+
+  function isPhotoReferenced(photoId, plants) {
+    if (!photoId) return false;
+    return plants.some((plant) => {
+      if (plant.photoId === photoId || plant.coverPhotoId === photoId) return true;
+      return (plant.growthLog || []).some((item) => item.photoId === photoId);
+    });
+  }
+
+  function openGrowthForm() {
+    els.growthPhotoModal.hidden = false;
+    els.growthPhotoError.hidden = true;
+    els.growthCaption.value = '';
+    pendingGrowthPhotoBlob = null;
+    revokeGrowthPreview();
+    els.growthPhotoInput.value = '';
+    els.growthPhotoPreview.replaceChildren();
+    const placeholder = document.createElement('span');
+    placeholder.setAttribute('aria-hidden', 'true');
+    placeholder.textContent = '📷';
+    els.growthPhotoPreview.appendChild(placeholder);
+    updateScrollLock();
+  }
+
+  function revokeGrowthPreview() {
+    if (pendingGrowthPhotoUrl) URL.revokeObjectURL(pendingGrowthPhotoUrl);
+    pendingGrowthPhotoUrl = null;
+  }
+
+  function closeGrowthForm() {
+    els.growthPhotoModal.hidden = true;
+    pendingGrowthPhotoBlob = null;
+    revokeGrowthPreview();
+    els.growthPhotoInput.value = '';
+    els.growthCaption.value = '';
+    updateScrollLock();
+  }
+
+  async function handleGrowthPhotoChange(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      showToast('Выберите файл изображения');
+      els.growthPhotoInput.value = '';
+      return;
+    }
+
+    if (file.size > 12 * 1024 * 1024) {
+      showToast('Файл слишком большой — до 12 МБ');
+      els.growthPhotoInput.value = '';
+      return;
+    }
+
+    try {
+      const compressed = await compressImage(file, 700, 0.8);
+      pendingGrowthPhotoBlob = compressed.blob;
+      revokeGrowthPreview();
+      pendingGrowthPhotoUrl = URL.createObjectURL(compressed.blob);
+      els.growthPhotoPreview.replaceChildren();
+      const image = document.createElement('img');
+      image.src = pendingGrowthPhotoUrl;
+      image.alt = 'Предпросмотр фото дневника роста';
+      els.growthPhotoPreview.appendChild(image);
+      els.growthPhotoError.hidden = true;
+    } catch (error) {
+      console.error('Не удалось обработать фото дневника:', error);
+      els.growthPhotoError.textContent = 'Не удалось обработать фото';
+      els.growthPhotoError.hidden = false;
+      pendingGrowthPhotoBlob = null;
+    } finally {
+      els.growthPhotoInput.value = '';
+    }
+  }
+
+  async function saveGrowthPhoto() {
+    const plant = state.plants.find((item) => item.id === detailPlantId);
+    if (!plant) return;
+
+    if (!pendingGrowthPhotoBlob) {
+      els.growthPhotoError.textContent = 'Выберите фото';
+      els.growthPhotoError.hidden = false;
+      return;
+    }
+
+    const caption = els.growthCaption.value.trim().slice(0, 80);
+    const photoId = makeId();
+
+    try {
+      if (!window.PlantMedia) throw new Error('IndexedDB недоступна');
+      await window.PlantMedia.savePhoto({
+        id: photoId,
+        blob: pendingGrowthPhotoBlob,
+        createdAt: new Date().toISOString(),
+      });
+
+      if (!Array.isArray(plant.growthLog)) plant.growthLog = [];
+      plant.growthLog.push({
+        id: makeId(),
+        photoId,
+        date: new Date().toISOString(),
+        caption,
+      });
+      plant.growthLog = sortGrowthLog(plant.growthLog);
+      if (!plant.coverPhotoId) {
+        plant.coverPhotoId = photoId;
+        plant.photoId = photoId;
+      }
+
+      persist();
+      pendingGrowthPhotoBlob = null;
+      revokeGrowthPreview();
+      closeGrowthForm();
+      await render();
+      await renderPlantDetail();
+      showToast('Фото добавлено в дневник роста');
+    } catch (error) {
+      console.error('Не удалось сохранить фото дневника:', error);
+      els.growthPhotoError.textContent = 'Не удалось сохранить фото';
+      els.growthPhotoError.hidden = false;
+      if (window.PlantMedia && photoId) {
+        try { await window.PlantMedia.deletePhoto(photoId); } catch (_) {}
+      }
+    }
+  }
+
+  async function openCompare() {
+    const plant = state.plants.find((item) => item.id === detailPlantId);
+    if (!plant) return;
+
+    const sortedGrowth = sortGrowthLog(plant.growthLog || []);
+    if (sortedGrowth.length < 2) return;
+
+    const first = sortedGrowth[0];
+    const last = sortedGrowth[sortedGrowth.length - 1];
+    const days = Math.abs(daysBetweenDates(first.date, last.date));
+
+    els.compareDays.textContent = `Прошло ${days} ${daysWord(days)}`;
+    els.compareBeforeDate.textContent = formatGrowthDate(first.date);
+    els.compareAfterDate.textContent = formatGrowthDate(last.date);
+    els.compareBeforeCaption.textContent = first.caption || 'Без подписи';
+    els.compareAfterCaption.textContent = last.caption || 'Без подписи';
+    els.compareBeforeImage.alt = `Было: ${plant.name}, ${formatGrowthDate(first.date)}`;
+    els.compareAfterImage.alt = `Стало: ${plant.name}, ${formatGrowthDate(last.date)}`;
+
+    els.compareModal.hidden = false;
+    await Promise.all([
+      setImageFromPhoto(els.compareBeforeImage, first.photoId, els.compareBeforeImage.alt),
+      setImageFromPhoto(els.compareAfterImage, last.photoId, els.compareAfterImage.alt),
+    ]);
+    updateScrollLock();
+  }
+
+  function closeCompare() {
+    els.compareModal.hidden = true;
+    updateScrollLock();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Photo compression + IndexedDB media                                 */
+  /* ------------------------------------------------------------------ */
+
+  function compressImage(file, maxWidth = 700, quality = 0.8) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
 
@@ -929,7 +1530,19 @@
             context.imageSmoothingQuality = 'high';
             context.drawImage(image, 0, 0, width, height);
 
-            resolve(canvas.toDataURL('image/jpeg', quality));
+            const done = (blob) => {
+              if (blob) resolve({ blob, width, height });
+              else reject(new Error('Не удалось создать JPEG'));
+            };
+
+            if (typeof canvas.toBlob === 'function') {
+              canvas.toBlob(done, 'image/jpeg', quality);
+            } else {
+              const dataUrl = canvas.toDataURL('image/jpeg', quality);
+              const blob = window.PlantMedia?.dataURLToBlob(dataUrl);
+              if (blob) done(blob);
+              else reject(new Error('Не удалось создать JPEG'));
+            }
           } catch (error) {
             reject(error);
           }
@@ -940,6 +1553,20 @@
 
       reader.readAsDataURL(file);
     });
+  }
+
+  async function storeCompressedPhoto(file) {
+    if (!window.PlantMedia) throw new Error('IndexedDB-хранилище недоступно');
+    const compressed = await compressImage(file, 700, 0.8);
+    const photoId = makeId();
+    await window.PlantMedia.savePhoto({
+      id: photoId,
+      blob: compressed.blob,
+      width: compressed.width,
+      height: compressed.height,
+      createdAt: new Date().toISOString(),
+    });
+    return photoId;
   }
 
   async function handlePhotoChange(event) {
@@ -963,13 +1590,21 @@
     els.photoPreview.textContent = 'Сжимаем фото…';
     els.removePhotoBtn.hidden = true;
 
+    const previousPending = pendingPhoto;
+    const previousCreated = pendingPhotoCreated;
+
     try {
-      pendingPhoto = await compressImage(file, 400, 0.8);
-      updatePhotoPreview();
+      const photoId = await storeCompressedPhoto(file);
+      if (previousCreated && previousPending && window.PlantMedia) {
+        await window.PlantMedia.deletePhoto(previousPending);
+      }
+      pendingPhoto = photoId;
+      pendingPhotoCreated = true;
+      await updatePhotoPreview();
     } catch (error) {
-      console.error('Не удалось сжать фото:', error);
+      console.error('Не удалось сжать или сохранить фото:', error);
       showToast('Не удалось обработать фото');
-      updatePhotoPreview();
+      await updatePhotoPreview();
     } finally {
       els.photoInput.value = '';
     }
@@ -1031,10 +1666,10 @@
     resetAdUi();
     els.adModal.hidden = true;
     updateScrollLock();
-    render();
+    void render();
     showToast('Слот открыт — можно добавить растение');
 
-    window.setTimeout(() => openForm(null), 350);
+    window.setTimeout(() => void openForm(null), 350);
   }
 
   function failAd(message) {
@@ -1120,7 +1755,12 @@
   /* ------------------------------------------------------------------ */
 
   function updateScrollLock() {
-    const hasOpenModal = !els.plantModal.hidden || !els.adModal.hidden;
+    const hasOpenModal =
+      !els.plantModal.hidden ||
+      !els.adModal.hidden ||
+      !els.plantDetailModal.hidden ||
+      !els.growthPhotoModal.hidden ||
+      !els.compareModal.hidden;
     document.body.classList.toggle('no-scroll', hasOpenModal);
   }
 
@@ -1149,17 +1789,24 @@
       const { action, id } = button.dataset;
 
       if (action === 'water') waterPlant(id);
-      if (action === 'edit') openForm(id);
+      if (action === 'edit') void openForm(id);
+      if (action === 'detail') void openPlantDetail(id);
     });
 
     els.plantForm.addEventListener('submit', savePlant);
     els.deletePlantBtn.addEventListener('click', deletePlant);
     els.photoInput.addEventListener('change', handlePhotoChange);
 
-    els.removePhotoBtn.addEventListener('click', () => {
+    els.removePhotoBtn.addEventListener('click', async () => {
+      const pending = pendingPhoto;
+      const created = pendingPhotoCreated;
       pendingPhoto = null;
+      pendingPhotoCreated = false;
       els.photoInput.value = '';
-      updatePhotoPreview();
+      if (created && pending && window.PlantMedia) {
+        try { await window.PlantMedia.deletePhoto(pending); } catch (_) {}
+      }
+      await updatePhotoPreview();
     });
 
     [els.plantName, els.waterInterval, els.fertInterval].forEach((input) => {
@@ -1177,11 +1824,70 @@
       element.addEventListener('click', closeAdModal);
     });
 
+    // Plant detail sheet
+    document.querySelectorAll('[data-close-detail]').forEach((element) => {
+      element.addEventListener('click', closePlantDetail);
+    });
+    els.plantDetailEditBtn.addEventListener('click', () => {
+      if (detailPlantId) void openForm(detailPlantId);
+    });
+    els.plantDetailWaterBtn.addEventListener('click', () => {
+      if (detailPlantId) waterPlant(detailPlantId);
+    });
+    els.plantDetailDeleteBtn.addEventListener('click', deletePlant);
+    els.growthAddBtn.addEventListener('click', openGrowthForm);
+    els.growthCompareBtn.addEventListener('click', openCompare);
+
+    els.plantDetailGrowthList.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-detail-action]');
+      if (!button) return;
+      const { detailAction, photoId, entryId } = button.dataset;
+      if (detailAction === 'set-cover') void setCoverPhoto(photoId);
+      if (detailAction === 'delete-growth') void deleteGrowthPhoto(entryId);
+    });
+
+    // Growth photo sheet
+    document.querySelectorAll('[data-close-growth]').forEach((element) => {
+      element.addEventListener('click', closeGrowthForm);
+    });
+    els.growthPhotoInput.addEventListener('change', handleGrowthPhotoChange);
+    els.growthCaption.addEventListener('input', () => {
+      if (els.growthCaption.value.length > 80) {
+        els.growthCaption.value = els.growthCaption.value.slice(0, 80);
+      }
+    });
+    els.saveGrowthPhotoBtn.addEventListener('click', saveGrowthPhoto);
+
+    // Before / after compare sheet
+    document.querySelectorAll('[data-close-compare]').forEach((element) => {
+      element.addEventListener('click', closeCompare);
+    });
+
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
 
+      if (!els.compareModal.hidden) {
+        closeCompare();
+        return;
+      }
+
+      if (!els.growthPhotoModal.hidden) {
+        closeGrowthForm();
+        return;
+      }
+
       if (!els.adModal.hidden) {
         if (!adWatching) closeAdModal();
+        return;
+      }
+
+      if (!els.growthPhotoModal.hidden) {
+        closeGrowthForm();
+        return;
+      }
+
+      if (!els.plantDetailModal.hidden) {
+        closePlantDetail();
         return;
       }
 
@@ -1195,13 +1901,19 @@
 
   document.body.classList.toggle('native-ads', hasYandexAdsBridge());
 
-  loadState();
   bindEvents();
-  render();
 
-  if (isNativePlatform()) {
-    window.setTimeout(() => {
-      void syncNotificationsOnStartup();
-    }, 400);
-  }
+  void (async () => {
+    await loadState();
+    await render();
+
+    if (isNativePlatform()) {
+      window.setTimeout(() => {
+        void syncNotificationsOnStartup();
+      }, 400);
+    }
+  })().catch((error) => {
+    console.error('Не удалось инициализировать приложение:', error);
+    showToast('Не удалось загрузить данные');
+  });
 })();

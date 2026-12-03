@@ -76,7 +76,7 @@
             <label class="btn btn-ghost btn-small" for="photoInput">Загрузить фото</label>
             <input id="photoInput" type="file" accept="image/*" hidden>
             <button class="link-btn" type="button" id="removePhotoBtn" hidden>Удалить фото</button>
-            <p class="hint">Сжимаем до 400 px по ширине</p>
+            <p class="hint">Сжимаем до 700 px по ширине (JPEG, 0.8)</p>
           </div>
         </div>
 
@@ -114,6 +114,110 @@
     </div>
   </div>
 
+
+  <!-- Карточка растения и дневник роста -->
+  <div class="modal" id="plantDetailModal" hidden>
+    <div class="modal-backdrop" data-close-detail></div>
+    <div class="sheet growth-sheet" role="dialog" aria-modal="true" aria-labelledby="plantDetailTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="plantDetailTitle">Карточка растения и дневник роста</h2>
+        <button class="icon-btn" type="button" data-close-detail aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <section class="detail-hero">
+        <div class="plant-photo detail-photo" id="plantDetailPhoto"></div>
+        <div>
+          <p class="detail-status" id="plantDetailStatus"></p>
+          <p class="detail-info" id="plantDetailInfo"></p>
+        </div>
+      </section>
+
+      <div class="detail-actions">
+        <button class="btn btn-primary" type="button" id="plantDetailWaterBtn">💧 Полил</button>
+        <button class="btn btn-ghost" type="button" id="plantDetailEditBtn">Редактировать</button>
+        <button class="btn btn-danger-ghost" type="button" id="plantDetailDeleteBtn">Удалить растение</button>
+      </div>
+
+      <section class="growth-section" aria-labelledby="growthTitle">
+        <div class="growth-section-head">
+          <div>
+            <h3 id="growthTitle">Дневник роста</h3>
+            <p class="hint">Снимки в хронологическом порядке: от первого к новому</p>
+          </div>
+          <p class="growth-cover" id="plantDetailCover"></p>
+        </div>
+
+        <div class="growth-toolbar">
+          <button class="btn btn-primary" type="button" id="growthAddBtn">+ Добавить фото в дневник</button>
+          <button class="btn btn-ghost" type="button" id="growthCompareBtn" hidden>Сравнить: Было / Стало</button>
+        </div>
+
+        <p class="hint" id="plantDetailGrowthEmpty">Фото пока нет. Добавьте первый снимок прогресса.</p>
+        <div class="growth-list" id="plantDetailGrowthList"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Добавление фото в дневник роста -->
+  <div class="modal" id="growthPhotoModal" hidden>
+    <div class="modal-backdrop" data-close-growth></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="growthPhotoTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="growthPhotoTitle">+ Добавить фото в дневник</h2>
+        <button class="icon-btn" type="button" data-close-growth aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="growth-upload-preview" id="growthPhotoPreview" aria-hidden="true"><span>📷</span></div>
+      <label class="btn btn-ghost btn-block" for="growthPhotoInput">Выбрать из галереи / снять с камеры</label>
+      <input id="growthPhotoInput" type="file" accept="image/*" hidden>
+
+      <label class="field">
+        <span class="field-label">Короткая заметка о прогрессе (до 80 символов)</span>
+        <input id="growthCaption" type="text" maxlength="80" placeholder="Например: Новый лист или После пересадки" autocomplete="off">
+      </label>
+
+      <p class="form-error" id="growthPhotoError" role="alert" hidden></p>
+      <button class="btn btn-primary btn-block" type="button" id="saveGrowthPhotoBtn">Сохранить в дневник</button>
+      <button class="btn btn-ghost btn-block" type="button" data-close-growth>Отмена</button>
+    </div>
+  </div>
+
+  <!-- Сравнение Было / Стало -->
+  <div class="modal modal-center" id="compareModal" hidden>
+    <div class="modal-backdrop" data-close-compare></div>
+    <div class="sheet compare-sheet" role="dialog" aria-modal="true" aria-labelledby="compareTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="compareTitle">Сравнить: Было / Стало</h2>
+        <button class="icon-btn" type="button" data-close-compare aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <p class="compare-days" id="compareDays">Прошло 0 дней</p>
+      <div class="compare-grid">
+        <figure>
+          <figcaption>Было</figcaption>
+          <div class="compare-image"><img id="compareBeforeImage" alt=""></div>
+          <time id="compareBeforeDate"></time>
+          <p id="compareBeforeCaption"></p>
+        </figure>
+        <figure>
+          <figcaption>Стало</figcaption>
+          <div class="compare-image"><img id="compareAfterImage" alt=""></div>
+          <time id="compareAfterDate"></time>
+          <p id="compareAfterCaption"></p>
+        </figure>
+      </div>
+    </div>
+  </div>
+
   <!-- Модальное окно дополнительного слота за рекламу -->
   <div class="modal modal-center" id="adModal" hidden>
     <div class="modal-backdrop" data-close-ad></div>
@@ -135,6 +239,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="media.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>

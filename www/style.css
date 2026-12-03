@@ -1048,3 +1048,266 @@ body.native-ads #ad-banner-slot {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Growth diary */
+.plant-photo-btn {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.plant-name-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plant-name-btn:focus-visible,
+.plant-photo-btn:focus-visible {
+  outline: 3px solid rgba(46, 125, 50, 0.28);
+  outline-offset: 2px;
+}
+
+.growth-sheet {
+  max-height: 90vh;
+}
+
+.detail-hero {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: #F7FAF7;
+}
+
+.detail-photo {
+  width: 82px;
+  height: 82px;
+}
+
+.detail-photo img,
+.plant-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.detail-status {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--green-dark);
+}
+
+.detail-info {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.detail-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.detail-actions .btn-danger-ghost {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+
+.growth-section {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: #FFFFFF;
+}
+
+.growth-section h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.growth-section-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.growth-cover {
+  margin: 0;
+  max-width: 150px;
+  color: #8A978F;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: right;
+}
+
+.growth-toolbar {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.growth-list {
+  display: grid;
+  gap: 10px;
+}
+
+.growth-card {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: #F8FAF8;
+}
+
+.growth-card img {
+  width: 108px;
+  height: 108px;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #E9F4EA;
+  display: block;
+}
+
+.growth-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.growth-meta time {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--green-dark);
+}
+
+.growth-caption {
+  margin: 4px 0 8px;
+  color: #52645A;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.growth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.growth-upload-preview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 180px;
+  margin-bottom: 12px;
+  border: 1.5px dashed #C9DDCC;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #EDF6EE, #E1F0E3);
+  color: #4F8B55;
+  font-size: 42px;
+  overflow: hidden;
+}
+
+.growth-upload-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.compare-sheet {
+  max-height: 90vh;
+}
+
+.compare-days {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green-dark);
+  font-size: 13px;
+  font-weight: 750;
+  text-align: center;
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.compare-grid figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.compare-grid figcaption {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.compare-image {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  background: #E9F4EA;
+  overflow: hidden;
+}
+
+.compare-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.compare-grid time {
+  display: block;
+  margin-top: 7px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--green-dark);
+  text-align: center;
+}
+
+.compare-grid p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Keep sheet buttons clear of safe area and any ad surface. */
+#plantDetailModal .sheet,
+#growthPhotoModal .sheet,
+#compareModal .sheet {
+  padding-bottom: calc(110px + env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
